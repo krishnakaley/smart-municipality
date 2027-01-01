@@ -24,7 +24,7 @@ export default async function RootLayout({ children }) {
               <div className="flex flex-wrap items-center">
                 <Nav label="Your account" className="text-sm" links={!user ? [['/login', 'Log in']] : [
                   ...(user.role === 'municipal_admin' ? [['/admin', 'Admin']] : [['/dashboard', 'Dashboard'], ['/complaints', 'Complaints']]),
-                  ...(user.role === 'citizen' ? [['/profile', 'Profile']] : []),
+                  ...(user.role === 'citizen' ? [['/payments', 'Payments'], ['/profile', 'Profile']] : []),
                   ['/notifications', unread ? `Notifications (${unread})` : 'Notifications'],
                   ['/password', 'Password'],
                 ]} />

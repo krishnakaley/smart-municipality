@@ -2,14 +2,35 @@ import { redirect } from 'next/navigation';
 import { NOTICE_CATEGORIES, STAFF_ROLES } from '@/lib/admin';
 import { currentUser } from '@/lib/auth';
 import { CATEGORIES } from '@/lib/complaints';
+import { day } from '@/lib/dates';
 import { listDepartments } from '@/lib/departments';
-import { Notice, Service, User } from '@/lib/models';
+import { DUE_TYPES } from '@/lib/dues';
+import { Due, Notice, Payment, Service, User } from '@/lib/models';
+import { payable } from '@/lib/payments';
+import { ITEM_MODELS } from '@/lib/settle';
 import { MAX_WARD } from '@/lib/profile';
+import Badge from '../components/Badge';
 import { ApiForm } from '../components/Forms';
 
 const options = (list) => list.map((v) => <option key={v} value={v}>{v.replaceAll('_', ' ')}</option>);
 const plain = (list) => list.map((v) => <option key={v} value={v}>{v}</option>); // department names, as typed
 const field = (name, props) => <input name={name} required placeholder={name[0].toUpperCase() + name.slice(1)} aria-label={name} {...props} />;
+
+const count = (name, label, value) => (
+  <label className="field">{label}
+    <input name={name} type="number" min="0" step="1" max="999999999" defaultValue={value ?? ''} />
+  </label>
+);
+
+function ServiceTerms({ service }) {
+  return (
+    <>
+      <textarea name="eligibility" maxLength={500} defaultValue={service?.eligibility} placeholder="Eligibility (who can apply)" aria-label="eligibility" />
+      {count('fee', 'Fee in rupees (leave empty for free)', service?.fee)}
+      {count('processingDays', 'Processing time in days (optional)', service?.processingDays)}
+    </>
+  );
+}
 
 function NoticeFields({ notice }) {
   return (
@@ -22,21 +43,63 @@ function NoticeFields({ notice }) {
   );
 }
 
-export default async function Admin() {
+function DueFields({ due }) {
+  return (
+    <>
+      {field('title', { maxLength: 120, defaultValue: due?.title })}
+      <select name="type" key={due?.type} defaultValue={due?.type} aria-label="type">{options(DUE_TYPES)}</select>
+      {field('period', { maxLength: 30, defaultValue: due?.period, placeholder: 'Period, for example 2083/84' })}
+      <label className="field">Amount in rupees
+        <input name="amount" type="number" required min="1" step="1" max="999999999" defaultValue={due?.amount} />
+      </label>
+      <label className="field">Due date
+        <input name="dueDate" type="date" required defaultValue={due?.dueDate.toISOString().slice(0, 10)} />
+      </label>
+    </>
+  );
+}
+
+// Counter payments still waiting, leaving out records that can no longer be paid.
+// One query per kind of record, however many payments there are.
+async function waitingAtCounter() {
+  const pending = await Payment.find({ status: 'pending' }).populate('citizen', 'name email').sort({ createdAt: 1 }).limit(100).lean();
+  const found = await Promise.all(Object.entries(ITEM_MODELS).map(([type, Model]) =>
+    Model.find({ _id: { $in: pending.filter((p) => p.itemType === type).map((p) => p.item) } }).lean()));
+  const items = new Map(found.flat().map((item) => [String(item._id), item]));
+  return pending.flatMap((p) => {
+    const item = items.get(String(p.item));
+    const { amount } = payable(p.itemType, item);
+    return amount ? [{ ...p, amount, label: item.title ? `${item.title}, ${item.period}` : `Application ${item.trackingNo}` }] : [];
+  });
+}
+
+export default async function Admin({ searchParams }) {
   const user = await currentUser();
   if (user?.role !== 'municipal_admin') redirect('/login');
-  const departments = await listDepartments();
+  const { dueEmail } = await searchParams;
+  const email = typeof dueEmail === 'string' ? dueEmail.trim().toLowerCase() : '';
+  const findDues = async () => {
+    const wanted = email ? await User.findOne({ email, role: 'citizen' }, '_id').lean() : null;
+    return Due.find(email ? { citizen: wanted?._id ?? null } : {})
+      .populate('citizen', 'name email').sort({ createdAt: -1 }).limit(50).lean();
+  };
+  // Independent queries run together
+  const [departments, notices, services, staff, dues, waiting] = await Promise.all([
+    listDepartments(),
+    Notice.find().sort({ createdAt: -1 }).limit(30).lean(),
+    Service.find().sort({ name: 1 }).lean(),
+    User.find({ role: { $in: STAFF_ROLES } }).sort({ department: 1 }).lean(),
+    findDues(),
+    waitingAtCounter(),
+  ]);
   const active = departments.filter((d) => d.active).map((d) => d.name);
   const routedTo = (category) => departments.find((d) => d.categories.includes(category))?.name;
-  const notices = await Notice.find().sort({ createdAt: -1 }).limit(30).lean();
-  const services = await Service.find().sort({ name: 1 }).lean();
-  const staff = await User.find({ role: { $in: STAFF_ROLES } }).sort({ department: 1 }).lean();
 
   return (
     <>
       <h1>Administration</h1>
       <nav aria-label="Admin sections" className="flex flex-wrap gap-2">
-        {[['#notices', 'Notices'], ['#departments', 'Departments'], ['#services', 'Services'], ['#staff', 'Staff'], ['/reports', 'Complaint report'], ['/audit', 'Audit log']]
+        {[['#notices', 'Notices'], ['#departments', 'Departments'], ['#services', 'Services'], ['#staff', 'Staff'], ['#dues', 'Dues'], ['#counter', 'Counter payments'], ['/reports', 'Complaint report'], ['/audit', 'Audit log']]
           .map(([href, text]) => <a key={href} href={href} className="btn-quiet text-sm">{text}</a>)}
       </nav>
 
@@ -94,6 +157,7 @@ export default async function Admin() {
         {field('name', { maxLength: 120 })}
         {field('description', { maxLength: 500 })}
         {field('requirements', { maxLength: 500 })}
+        <ServiceTerms />
         <select name="department" aria-label="department">{plain(active)}</select>
         <button>Add service</button>
       </ApiForm>
@@ -106,6 +170,7 @@ export default async function Admin() {
             {field('name', { maxLength: 120, defaultValue: s.name })}
             {field('description', { maxLength: 500, defaultValue: s.description })}
             {field('requirements', { maxLength: 500, defaultValue: s.requirements })}
+            <ServiceTerms service={s} />
             <select name="department" key={s.department} defaultValue={s.department} aria-label="department">
               {plain(active.includes(s.department) ? active : [s.department, ...active])}
             </select>
@@ -144,6 +209,49 @@ export default async function Admin() {
             <button name="active" value={String(!s.active)}>{s.active ? 'Deactivate' : 'Activate'}</button>
           </ApiForm>
         </div>
+      ))}
+
+      <h2 id="counter" className="pt-4">Counter payments waiting</h2>
+      {!waiting.length && <p className="empty">No counter payments are waiting.</p>}
+      {waiting.map((p) => (
+        <div key={String(p._id)} className="card space-y-2">
+          <p>{p.label} · Rs. {p.amount}</p>
+          <p className="muted">{p.citizen?.name}, {p.citizen?.email}, {p.reference}</p>
+          <ApiForm url={`/api/payments/${p._id}`} method="PATCH">
+            <button name="status" value="paid">Mark received</button>
+          </ApiForm>
+        </div>
+      ))}
+
+      <h2 id="dues" className="pt-4">Add a due</h2>
+      <ApiForm url="/api/dues" className="card space-y-2">
+        {field('email', { type: 'email', placeholder: 'Citizen email', 'aria-label': 'Citizen email' })}
+        <DueFields />
+        <button>Add due</button>
+      </ApiForm>
+      <form action="/admin#dues" className="flex gap-2">
+        <input name="dueEmail" type="email" defaultValue={email} placeholder="Find dues by citizen email" aria-label="Find dues by citizen email" />
+        <button>Find</button>
+      </form>
+      {!dues.length && <p className="empty">No dues found.</p>}
+      {dues.map((d) => (
+        <details key={String(d._id)} className="card">
+          <summary>{d.title}, {d.period} · Rs. {d.amount} · {d.citizen?.email} <Badge status={d.status} /></summary>
+          <p className="muted">{d.citizen?.name}, due {day(d.dueDate)}</p>
+          {d.status === 'unpaid' && (
+            <>
+              <ApiForm url="/api/dues" method="PATCH">
+                <input type="hidden" name="id" value={String(d._id)} />
+                <DueFields due={d} />
+                <button>Save due</button>
+              </ApiForm>
+              <ApiForm url="/api/dues" method="PATCH">
+                <input type="hidden" name="id" value={String(d._id)} />
+                <button name="status" value="cancelled">Cancel due</button>
+              </ApiForm>
+            </>
+          )}
+        </details>
       ))}
     </>
   );

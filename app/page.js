@@ -8,8 +8,10 @@ export const dynamic = 'force-dynamic';
 
 export default async function Home() {
   await connectDB();
-  const services = await Service.find({ active: { $ne: false } }).sort({ name: 1 }).lean();
-  const notices = await Notice.find({ archived: false }).sort({ createdAt: -1 }).limit(3).lean();
+  const [services, notices] = await Promise.all([
+    Service.find({ active: { $ne: false } }, 'name description').sort({ name: 1 }).lean(),
+    Notice.find({ archived: false }).sort({ createdAt: -1 }).limit(3).lean(),
+  ]);
   return (
     <>
       <section className="space-y-4 rounded-xl bg-white p-6 sm:p-8 border border-line border-t-4 border-t-river">

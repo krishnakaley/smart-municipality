@@ -25,10 +25,13 @@ for (const dept of ['Infrastructure', 'Sanitation', 'Administration'].filter((d)
   }
 }
 
-for (const [name, description, requirements] of [
-  ['Residence verification', 'Request verification of where you live.', 'Citizenship details and ward number'],
-  ['Recommendation letter', 'Request a ward recommendation.', 'Purpose of the recommendation'],
-]) if (departments.includes(department)) await put(Service, { name }, { description, requirements, department });
+// Fees and processing times are made-up demonstration values
+for (const [name, description, requirements, eligibility, fee, processingDays] of [
+  ['Residence verification', 'Request verification of where you live.', 'Citizenship details and ward number', 'Residents of the ward', 100, 3],
+  ['Recommendation letter', 'Request a ward recommendation.', 'Purpose of the recommendation', 'Residents of the municipality', 200, 5],
+  ['Business registration recommendation', 'Request a ward recommendation to register a business.', 'Citizenship details, business name, type and address', 'Owners of a business located in the municipality', 500, 7],
+  ['Business closure recommendation', 'Request a ward recommendation to close a business.', 'Citizenship details, registration number and reason for closing', 'Owners of a registered business', 300, 7],
+]) if (departments.includes(department)) await put(Service, { name }, { description, requirements, eligibility, fee, processingDays, department });
 
 await mongoose.disconnect();
 console.log('Seeded demo staff and services.');

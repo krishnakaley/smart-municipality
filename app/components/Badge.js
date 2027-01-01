@@ -4,6 +4,7 @@ const TONES = {
 };
 const STATUS = {
   approved: 'good', resolved: 'good', closed: 'plain', accepted: 'good', withdrawn: 'plain',
+  unpaid: 'waiting', pending: 'waiting', paid: 'good', cancelled: 'plain',
   rejected: 'bad', declined: 'bad', info_requested: 'waiting', reopened: 'waiting', submitted: 'waiting',
 };
 

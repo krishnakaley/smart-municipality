@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import bcrypt from 'bcryptjs';
 import mongoose from 'mongoose';
-import { Application, AuditEntry, Complaint, Department, LoginAttempt, Notification, Service, Suggestion, User } from '../lib/models.js';
+import { Application, AuditEntry, Complaint, Department, Due, LoginAttempt, Notification, Payment, Service, Suggestion, User } from '../lib/models.js';
 
 const { TEST_BASE_URL: base, TEST_MONGODB_URI: uri } = process.env;
 
@@ -43,18 +43,19 @@ test('running application', { skip: !base || !uri }, async (t) => {
   const person = (email, role) => User.create({ name: email, email, role, department: 'Registration', password: hashed });
   const citizen = await person('citizen@test.local', 'citizen');
   await person('staff@test.local', 'employee');
-  const service = await Service.create({ name: 'Test service', department: 'Registration' });
+  const service = await Service.create({ name: 'Test service', department: 'Registration', fee: 150 });
 
   await t.test('parallel submissions create one application', async () => {
     const { get } = await login('citizen@test.local', password);
     const send = () => get('/api/applications', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ serviceId: String(service._id), details: 'x' }),
+      body: JSON.stringify({ serviceId: String(service._id), details: 'x', fee: 1 }),
     });
     const statuses = (await Promise.all(Array.from({ length: 10 }, send))).map((r) => r.status);
     assert.equal(statuses.filter((s) => s === 201).length, 1);
     assert.equal(statuses.filter((s) => s === 409).length, 9);
     assert.equal(await Application.countDocuments(), 1);
+    assert.equal((await Application.findOne()).fee, 150); // the client's amount is ignored
   });
 
   await t.test('the oldest of 45 waiting applications is on page 1', async () => {
@@ -317,6 +318,68 @@ test('running application', { skip: !base || !uri }, async (t) => {
     assert.equal((await json(voter, '/api/complaints', 'POST', { ...report, lat: '999', lng: '85' })).status, 400);
     assert.equal((await json(voter, '/api/complaints', 'POST', { ...report, lat: '27.7', lng: '85.3' })).status, 201);
     assert.equal((await Complaint.findOne({ description: 'mapped' })).lat, 27.7);
+  });
+
+  await t.test('a citizen sees only their own dues, and a duplicate is rejected', async () => {
+    await Promise.all([Due, Notification, LoginAttempt].map((m) => m.deleteMany({})));
+    await Due.init();
+    await person('payer@test.local', 'citizen');
+    await person('neighbour@test.local', 'citizen');
+    const json = (who, method, body) =>
+      who.get('/api/dues', { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const admin = await login('admin@test.local', password);
+    const due = { email: 'payer@test.local', title: 'OWN-HOUSE-TAX', type: 'property_tax', period: '2083/84', amount: '900', dueDate: '2027-03-15' };
+    assert.equal((await json(admin, 'POST', due)).status, 201);
+    assert.equal((await json(admin, 'POST', { ...due, title: 'own-house-tax' })).status, 409);
+    assert.equal(await Due.countDocuments(), 1);
+    assert.equal(await Notification.countDocuments(), 1);
+
+    const payer = await login('payer@test.local', password);
+    const neighbour = await login('neighbour@test.local', password);
+    assert.equal((await json(payer, 'POST', due)).status, 403);
+    assert.match(await (await payer.get('/payments')).text(), /OWN-HOUSE-TAX/);
+    assert.doesNotMatch(await (await neighbour.get('/payments')).text(), /OWN-HOUSE-TAX/);
+
+    const id = String((await Due.findOne())._id);
+    await Due.updateOne({ _id: id }, { status: 'paid' });
+    assert.equal((await json(admin, 'PATCH', { id, status: 'cancelled' })).status, 409);
+    assert.equal((await json(admin, 'PATCH', { ...due, id, amount: '1' })).status, 409);
+  });
+
+  await t.test('mock payments: one per record, server amount, counter needs the administrator', async () => {
+    await Promise.all([Due, Payment, LoginAttempt].map((m) => m.deleteMany({})));
+    await Promise.all([Due, Payment].map((m) => m.init()));
+    const json = (who, path, method, body) =>
+      who.get(path, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const owner = await person('pays@test.local', 'citizen');
+    await person('stranger@test.local', 'citizen');
+    const mine = await login('pays@test.local', password);
+    const stranger = await login('stranger@test.local', password);
+    const admin = await login('admin@test.local', password);
+    const due = (title) => Due.create({ citizen: owner._id, title, type: 'other', period: '2083/84', amount: 700, dueDate: new Date() });
+    const request = (d, method) => ({ itemType: 'due', itemId: String(d._id), method, amount: 1 });
+
+    const online = await due('online');
+    assert.equal((await json(stranger, '/api/payments', 'POST', request(online, 'online'))).status, 404);
+    const results = await Promise.all(Array.from({ length: 8 }, () => json(mine, '/api/payments', 'POST', request(online, 'online'))));
+    assert.equal(results.filter((r) => r.status === 201).length, 1);
+    assert.equal(await Payment.countDocuments(), 1);
+    assert.equal((await Payment.findOne()).amount, 700);
+    assert.equal((await Due.findById(online._id)).status, 'paid');
+
+    const counter = await due('counter');
+    assert.equal((await json(mine, '/api/payments', 'POST', request(counter, 'counter'))).status, 201);
+    const { _id } = await Payment.findOne({ item: counter._id });
+    assert.equal((await json(mine, `/api/payments/${_id}`, 'PATCH', { status: 'paid' })).status, 403);
+    assert.equal((await Due.findById(counter._id)).status, 'unpaid');
+    assert.equal((await json(admin, `/api/payments/${_id}`, 'PATCH', { status: 'paid' })).status, 200);
+    assert.equal((await Due.findById(counter._id)).status, 'paid');
+
+    const switched = await due('switched');
+    await json(mine, '/api/payments', 'POST', request(switched, 'counter'));
+    const waiting = await Payment.findOne({ item: switched._id });
+    assert.equal((await json(mine, `/api/payments/${waiting._id}`, 'PATCH', { method: 'online' })).status, 200);
+    assert.equal((await Payment.findById(waiting._id)).method, 'online');
   });
 
   await t.test('pages carry security headers and a matching nonce', async () => {

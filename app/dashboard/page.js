@@ -1,7 +1,9 @@
+import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { currentUser } from '@/lib/auth';
 import { MAX_FILES, UPLOAD_STATUSES } from '@/lib/files';
 import { Application, Service } from '@/lib/models';
+import { NO_FEE_STATUSES } from '@/lib/payments';
 import { nextStatuses, scope } from '@/lib/workflow';
 import { APPLICATION_STATUSES, PAGE_SIZE, parseQueue } from '@/lib/queue';
 import { ApiForm } from '../components/Forms';
@@ -16,13 +18,15 @@ export default async function Dashboard({ searchParams }) {
   if (!user) redirect('/login');
   if (user.role === 'municipal_admin') redirect('/admin');
   const citizen = user.role === 'citizen';
-  const services = citizen ? await Service.find({ active: { $ne: false } }).sort({ name: 1 }).lean() : [];
   const params = await searchParams;
   const queue = parseQueue(params, APPLICATION_STATUSES, !citizen);
-  const chosen = services.find((s) => String(s._id) === params.service);
   const where = { ...queue.filter, ...scope(user) };
-  const applications = await Application.find(where).populate('service citizen', 'name').sort(queue.sort).skip(queue.skip).limit(PAGE_SIZE).lean();
-  const total = await Application.countDocuments(where);
+  const [services, applications, total] = await Promise.all([
+    citizen ? Service.find({ active: { $ne: false } }, 'name').sort({ name: 1 }).lean() : [],
+    Application.find(where).populate('service citizen', 'name').sort(queue.sort).skip(queue.skip).limit(PAGE_SIZE).lean(),
+    Application.countDocuments(where),
+  ]);
+  const chosen = services.find((s) => String(s._id) === params.service);
 
   return (
     <>
@@ -59,6 +63,12 @@ export default async function Dashboard({ searchParams }) {
               <Badge status={a.status} />
             </div>
             <p className="whitespace-pre-wrap">{a.details}</p>
+            {a.fee > 0 && (a.feePaidAt || !NO_FEE_STATUSES.includes(a.status)) && (
+              <p className="flex flex-wrap items-center gap-2">
+                Fee: Rs. {a.fee} <Badge status={a.feePaidAt ? 'paid' : 'unpaid'} />
+                {citizen && !a.feePaidAt && <Link href="/payments" className="link">Pay</Link>}
+              </p>
+            )}
             {a.documents?.map((d) => (
               <p key={String(d._id)}><a className="link" href={`/api/applications/${a._id}/documents/${d._id}`}>{d.name}</a></p>
             ))}

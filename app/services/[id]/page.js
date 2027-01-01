@@ -16,6 +16,9 @@ export default async function ServiceDetail({ params }) {
       <p>{service.description}</p>
       <p><strong>Required:</strong> {service.requirements}</p>
       <p><strong>Department:</strong> {service.department}</p>
+      <p className="whitespace-pre-wrap"><strong>Eligibility:</strong> {service.eligibility || 'Not specified'}</p>
+      <p><strong>Fee:</strong> {service.fee ? `Rs. ${service.fee}` : 'Free'}</p>
+      <p><strong>Processing time:</strong> {service.processingDays == null ? 'Not specified' : `${service.processingDays} ${service.processingDays === 1 ? 'day' : 'days'}`}</p>
       <Link href={`/dashboard?service=${service._id}`} className="btn">Apply for this service</Link>
     </>
   );
