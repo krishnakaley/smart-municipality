@@ -27,6 +27,7 @@ export async function POST(request) {
   try {
     await Application.create({
       trackingNo, citizen: user._id, service: service._id, department: service.department, details,
+      fee: service.fee ?? 0, // from the stored service, never from the request
       history: [{ to: 'submitted', by: user._id, at: new Date() }],
     });
   } catch (error) {

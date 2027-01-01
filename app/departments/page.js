@@ -5,8 +5,11 @@ import { Service } from '@/lib/models';
 
 export default async function Departments() {
   await connectDB();
-  const departments = (await listDepartments()).filter((d) => d.active);
-  const services = await Service.find({ active: { $ne: false } }).sort({ name: 1 }).lean();
+  const [all, services] = await Promise.all([
+    listDepartments(),
+    Service.find({ active: { $ne: false } }, 'name department').sort({ name: 1 }).lean(),
+  ]);
+  const departments = all.filter((d) => d.active);
   return (
     <>
       <h1>Departments</h1>

@@ -1,6 +1,6 @@
 // Run once on an existing database. Reports duplicates; it never deletes anything.
 import mongoose from 'mongoose';
-import { Application, LoginAttempt } from '../lib/models.js';
+import { Application, Due, LoginAttempt, Payment } from '../lib/models.js';
 import { APPLICATION_STATUSES } from '../lib/queue.js';
 
 mongoose.set('autoIndex', false);
@@ -17,6 +17,8 @@ if (duplicates.length) {
 } else {
   await Application.createIndexes();
   await LoginAttempt.createIndexes();
+  await Due.createIndexes();
+  await Payment.createIndexes();
   console.log('Indexes are in place.');
 }
 await mongoose.disconnect();

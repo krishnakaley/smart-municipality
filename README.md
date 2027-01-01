@@ -2,6 +2,8 @@
 
 ## Run
 
+Needs Node 20.12 or later, and MongoDB Atlas (or a local replica set).
+
 1. `npm install`
 2. Copy `.env.example` to `.env.local` and fill it in (MongoDB Atlas URI, a long random secret, a demo password).
 3. `npm run seed`
@@ -33,7 +35,7 @@ A department head can transfer an open complaint with a reason. A citizen can ad
 
 The administrator adds, renames, retires and restores departments on `/admin`, and chooses which department receives each complaint category. The original four are created automatically the first time they are needed.
 
-A department cannot be retired while complaint categories, active staff, active services, open applications or open complaints use it. Departments are retired rather than deleted, because old records name them. Renaming updates staff, services, applications and complaints. A local MongoDB or Atlas both work. Complaint history and the audit log keep the name used at the time. If a resolved complaint from a retired department is reopened, it goes to the department that now handles its category.
+A department cannot be retired while complaint categories, active staff, active services, open applications or open complaints use it. Departments are retired rather than deleted, because old records name them. Renaming updates staff, services, applications and complaints. Complaint history and the audit log keep the name used at the time. If a resolved complaint from a retired department is reopened, it goes to the department that now handles its category.
 
 The complaint categories themselves are still fixed in `lib/complaints.js`.
 
@@ -61,11 +63,13 @@ Status changes appear under `/notifications` (in the app only, no email or SMS).
 
 ## Tests
 
-`npm test` runs the unit tests. For the end-to-end tests, use a throwaway MongoDB (they delete data in the `municipality_test` database):
+`npm test` runs the unit tests.
 
-1. `npm run build`
-2. Start the server with `MONGODB_DB=municipality_test NEXTAUTH_URL=http://localhost:3000 npm start`
-3. In a second terminal: `TEST_BASE_URL=http://localhost:3000 TEST_MONGODB_URI=<uri> npm test`
+`npm run test:e2e` builds the app, starts it on port 3100 and runs the end-to-end tests against your MongoDB. It uses only the `municipality_test` database, which it **erases first**. It reads `TEST_MONGODB_URI`, or `MONGODB_URI` from `.env.local`.
+
+## Mock payments
+
+Application fees and dues can be paid online (simulated) or at the counter, where the administrator marks them received. No money moves. Transactions need Atlas or a local replica set.
 
 ## Not built yet
 
