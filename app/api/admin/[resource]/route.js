@@ -1,7 +1,7 @@
 import bcrypt from 'bcryptjs';
 import { isValidObjectId } from 'mongoose';
 import { record } from '@/lib/activity';
-import { parse, STAFF_ROLES } from '@/lib/admin';
+import { parse, serviceChange, STAFF_ROLES } from '@/lib/admin';
 import { currentUser, sameOrigin } from '@/lib/auth';
 import { activeNames, blockers, ensureDepartments, renameDepartment, saveRouting } from '@/lib/departments';
 import { Complaint, Department, Notice, Service, User } from '@/lib/models';
@@ -86,6 +86,7 @@ async function handle(request, { params }) {
     if (!isValidObjectId(input.id)) return fail('Invalid request.');
     if (resource === 'users' && input.department) return await moveStaff(admin, input, departments);
     let result;
+    let oldFee, newFee;
     if (resource === 'notices') {
       const data = input.archived ? { archived: input.archived === 'true' } : parse.notices(input);
       if (!data) return fail('Check the fields and try again.');
@@ -101,7 +102,10 @@ async function handle(request, { params }) {
       if (!data) return fail('Check the fields and try again.');
       if (data.active && !(await Service.exists({ _id: input.id, department: { $in: departments } })))
         return fail('Restore its department first, or move the service to another one.', 409);
-      result = await Service.updateOne({ _id: input.id }, data, { runValidators: true });
+      // Returns the service as it was before this edit, so the old fee cannot be misread
+      const before = await Service.findOneAndUpdate({ _id: input.id }, data, { runValidators: true }).lean();
+      result = { matchedCount: before ? 1 : 0 };
+      [oldFee, newFee] = [before?.fee, data.fee];
     } else return fail('That change is not supported.');
     if (!result.matchedCount) return fail('Record not found.', 404);
     const changed = await MODELS[resource].findById(input.id).select('email name title active archived').lean();
@@ -109,7 +113,8 @@ async function handle(request, { params }) {
       ? (input.active ? (changed.active ? 'restored service' : 'retired service') : 'edited service')
       : resource === 'users' ? (changed.active ? 'activated user' : 'deactivated user')
       : input.archived ? (changed.archived ? 'archived notice' : 'restored notice') : 'edited notice';
-    await record(admin, action, changed.email ?? changed.title ?? changed.name);
+    const target = changed.email ?? changed.title ?? changed.name;
+    await record(admin, action, resource === 'services' ? serviceChange(target, oldFee, newFee) : target);
     return Response.json({});
   } catch (error) {
     if (error.code === 11000) return fail('That name or email already exists.', 409);
