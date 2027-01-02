@@ -429,6 +429,39 @@ test('running application', { skip: !base || !uri }, async (t) => {
     assert.match(admin, /Collections/);
   });
 
+  const send = (who, path, body) =>
+    who.get(path, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+
+  await t.test('T3 to T5: other citizens, early approval and invalid changes are refused', async () => {
+    await LoginAttempt.deleteMany({});
+    const holder = await person('holder@test.local', 'citizen');
+    await person('peeker@test.local', 'citizen');
+    await person('clerk@test.local', 'employee');
+    await person('chief@test.local', 'department_head');
+    const application = await Application.create({
+      trackingNo: 'SEC-1', citizen: holder._id, service: service._id, department: 'Registration', details: 'SECRET-DETAILS',
+      status: 'recommended', documents: [{ name: 'private.pdf', publicId: 'none', format: 'pdf' }],
+    });
+    const path = `/api/applications/${application._id}`;
+    const [peeker, clerk, chief] = await Promise.all(['peeker', 'clerk', 'chief'].map((n) => login(`${n}@test.local`, password)));
+
+    assert.equal((await peeker.get(`${path}/documents/${application.documents[0]._id}`)).status, 404);
+    assert.doesNotMatch(await (await peeker.get('/dashboard?status=recommended')).text(), /SEC-1|SECRET-DETAILS/);
+    assert.equal((await send(clerk, path, { to: 'approved' })).status, 403); // T4
+    assert.equal((await send(chief, path, { to: 'submitted' })).status, 403); // T5
+    const after = await Application.findById(application._id);
+    assert.deepEqual([after.status, after.history.length], ['recommended', 0]);
+  });
+
+  await t.test('a fee change is written to the audit log', async () => {
+    await LoginAttempt.deleteMany({});
+    const admin = await login('admin@test.local', password);
+    const fields = { name: 'Fee log', description: 'd', requirements: 'r', department: 'Administration' };
+    const item = await Service.create({ ...fields, fee: 100 });
+    assert.equal((await send(admin, '/api/admin/services', { ...fields, id: String(item._id), fee: '250' })).status, 200);
+    assert.ok(await AuditEntry.exists({ action: 'edited service', target: 'Fee log, fee Rs. 100 to Rs. 250' }));
+  });
+
   await t.test('pages carry security headers and a matching nonce', async () => {
     for (const path of ['/', '/login']) {
       const response = await browser()(path);

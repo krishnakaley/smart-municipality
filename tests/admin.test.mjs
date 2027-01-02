@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parse } from '../lib/admin.js';
+import { serviceChange, parse } from '../lib/admin.js';
 import { Application, Service } from '../lib/models.js';
 
 test('an admin form cannot create another administrator', () => {
@@ -43,4 +43,11 @@ test('the database models also reject a bad fee', () => {
     assert.ok(new Application({ fee }).validateSync()?.errors.fee);
   }
   assert.equal(new Service({ name: 'n', department: 'd', processingDays: null }).validateSync(), undefined);
+});
+
+test('the audit log shows a changed fee, and only a changed one', () => {
+  assert.equal(serviceChange('Residence', 100, 150), 'Residence, fee Rs. 100 to Rs. 150');
+  assert.equal(serviceChange('Residence', undefined, 50), 'Residence, fee Rs. 0 to Rs. 50');
+  assert.equal(serviceChange('Residence', 100, 100), 'Residence');
+  assert.equal(serviceChange('Residence', 100, undefined), 'Residence'); // retired or restored
 });
