@@ -405,6 +405,22 @@ test('running application', { skip: !base || !uri }, async (t) => {
     assert.equal((await Application.findById(application._id)).rating, 4);
   });
 
+  await t.test('a head reports on their own department, without collections', async () => {
+    await LoginAttempt.deleteMany({});
+    await Application.deleteMany({});
+    await Application.collection.insertMany(['Registration', 'OtherDept'].map((department, i) => ({
+      trackingNo: `REP-${i}`, citizen: citizen._id, service: new mongoose.Types.ObjectId(),
+      department, status: 'approved', createdAt: new Date(),
+    })));
+    const report = async (email) => (await (await login(email, password)).get('/reports')).text();
+    const head = await report('head@test.local');
+    assert.match(head, /Applications/);
+    assert.doesNotMatch(head, /OtherDept|Collections/);
+    const admin = await report('admin@test.local');
+    assert.match(admin, /OtherDept/);
+    assert.match(admin, /Collections/);
+  });
+
   await t.test('pages carry security headers and a matching nonce', async () => {
     for (const path of ['/', '/login']) {
       const response = await browser()(path);

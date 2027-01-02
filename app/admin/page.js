@@ -99,7 +99,7 @@ export default async function Admin({ searchParams }) {
     <>
       <h1>Administration</h1>
       <nav aria-label="Admin sections" className="flex flex-wrap gap-2">
-        {[['#notices', 'Notices'], ['#departments', 'Departments'], ['#services', 'Services'], ['#staff', 'Staff'], ['#dues', 'Dues'], ['#counter', 'Counter payments'], ['/reports', 'Complaint report'], ['/audit', 'Audit log']]
+        {[['#notices', 'Notices'], ['#departments', 'Departments'], ['#services', 'Services'], ['#staff', 'Staff'], ['#dues', 'Dues'], ['#counter', 'Counter payments'], ['/reports', 'Reports'], ['/audit', 'Audit log']]
           .map(([href, text]) => <a key={href} href={href} className="btn-quiet text-sm">{text}</a>)}
       </nav>
 

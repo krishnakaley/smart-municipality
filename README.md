@@ -49,9 +49,9 @@ A citizen can report 10 complaints a day.
 
 Citizens set their ward at `/profile`. A notice with a ward number also notifies the citizens of that ward. Editing a notice does not notify again.
 
-## Complaint report
+## Reports
 
-`/reports` is for the administrator (all departments) and department heads (their own). For sample data, run `npm run seed` then `npm run seed:demo`. It adds nothing if any complaint already exists.
+`/reports` covers complaints and applications, for the administrator (all departments) and department heads (their own). Only the administrator sees mock collection totals. For sample data, run `npm run seed` then `npm run seed:demo`. It adds nothing if any complaint already exists.
 
 ## Notifications and audit log
 
