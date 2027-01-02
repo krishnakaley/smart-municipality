@@ -69,6 +69,8 @@ Status changes appear under `/notifications` (in the app only, no email or SMS).
 
 ## Mock payments
 
+A citizen can rate an approved or rejected application once, from 1 to 5, on the dashboard.
+
 Application fees and dues can be paid online (simulated) or at the counter, where the administrator marks them received. No money moves. Transactions need Atlas or a local replica set.
 
 ## Not built yet

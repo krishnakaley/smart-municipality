@@ -4,7 +4,7 @@ import { currentUser } from '@/lib/auth';
 import { MAX_FILES, UPLOAD_STATUSES } from '@/lib/files';
 import { Application, Service } from '@/lib/models';
 import { NO_FEE_STATUSES } from '@/lib/payments';
-import { nextStatuses, scope } from '@/lib/workflow';
+import { canRate, nextStatuses, scope } from '@/lib/workflow';
 import { APPLICATION_STATUSES, PAGE_SIZE, parseQueue } from '@/lib/queue';
 import { ApiForm } from '../components/Forms';
 import Badge from '../components/Badge';
@@ -79,6 +79,18 @@ export default async function Dashboard({ searchParams }) {
               </ApiForm>
             )}
             <History items={a.history} />
+            {a.rating && <p className="muted">Service rated {a.rating}/5</p>}
+            {canRate(a, user) && (
+              <ApiForm url={`/api/applications/${a._id}`} method="PATCH">
+                <label className="field">Rate this service
+                  <select name="rating" required defaultValue="">
+                    <option value="" disabled>Choose a rating</option>
+                    {[5, 4, 3, 2, 1].map((n) => <option key={n} value={n}>{n} out of 5</option>)}
+                  </select>
+                </label>
+                <button>Send rating</button>
+              </ApiForm>
+            )}
             {actions.length > 0 && (
               <ApiForm url={`/api/applications/${a._id}`} method="PATCH">
                 <input name="remarks" maxLength={500} placeholder="Remarks" aria-label="Remarks" />

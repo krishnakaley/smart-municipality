@@ -382,6 +382,29 @@ test('running application', { skip: !base || !uri }, async (t) => {
     assert.equal((await Payment.findById(waiting._id)).method, 'online');
   });
 
+  await t.test('only the owner rates a decided application, and only once', async () => {
+    await LoginAttempt.deleteMany({});
+    const rater = await person('rater@test.local', 'citizen');
+    await person('nosy@test.local', 'citizen');
+    const application = await Application.create({
+      trackingNo: 'RATE-1', citizen: rater._id, service: service._id, department: 'Registration', details: 'd', status: 'recommended',
+    });
+    const owner = await login('rater@test.local', password);
+    const nosy = await login('nosy@test.local', password);
+    const rate = (who, rating) => who.get(`/api/applications/${application._id}`, {
+      method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ rating }),
+    }).then((r) => r.status);
+
+    assert.equal(await rate(owner, '5'), 403); // not decided yet
+    await Application.updateOne({ _id: application._id }, { status: 'approved' });
+    assert.equal(await rate(nosy, '1'), 404);
+    assert.equal(await rate(owner, '9'), 400);
+    const both = await Promise.all([rate(owner, '4'), rate(owner, '4')]);
+    assert.equal(both.filter((status) => status === 200).length, 1);
+    assert.equal(await rate(owner, '1'), 403);
+    assert.equal((await Application.findById(application._id)).rating, 4);
+  });
+
   await t.test('pages carry security headers and a matching nonce', async () => {
     for (const path of ['/', '/login']) {
       const response = await browser()(path);
