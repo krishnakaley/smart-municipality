@@ -11,6 +11,10 @@ Needs Node 20.12 or later, and MongoDB Atlas (or a local replica set).
 
 Staff logins: `employee@demo.test` and `head@demo.test`, using your `SEED_PASSWORD`. Citizens register on the site.
 
+## Sample data
+
+Run `npm run seed`, `npm run seed:demo`, then `npm run seed:pages`. Sample citizens are `citizen@demo.test`, `citizen2@demo.test` and `citizen3@demo.test`.
+
 ## Built
 
 Registration, login, three roles, service catalogue, application submission, tracking, review and approval with history, private document upload, complaints with assignment and feedback, public notices, admin panel for notices, services and staff.
