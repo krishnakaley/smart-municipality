@@ -135,7 +135,7 @@ export default async function Admin({ searchParams }) {
           </ApiForm>
           <ApiForm url="/api/admin/departments" method="PATCH">
             <input type="hidden" name="id" value={String(d._id)} />
-            <button name="active" value={String(!d.active)}>{d.active ? 'Retire' : 'Restore'}</button>
+            <button name="active" value={String(!d.active)} data-confirm={d.active ? `Retire the ${d.name} department?` : undefined}>{d.active ? 'Retire' : 'Restore'}</button>
           </ApiForm>
         </details>
       ))}
@@ -178,7 +178,7 @@ export default async function Admin({ searchParams }) {
           </ApiForm>
           <ApiForm url="/api/admin/services" method="PATCH">
             <input type="hidden" name="id" value={String(s._id)} />
-            <button name="active" value={String(s.active === false)}>{s.active === false ? 'Restore' : 'Retire'}</button>
+            <button name="active" value={String(s.active === false)} data-confirm={s.active === false ? undefined : `Retire the service "${s.name}"?`}>{s.active === false ? 'Restore' : 'Retire'}</button>
           </ApiForm>
         </details>
       ))}
@@ -218,7 +218,7 @@ export default async function Admin({ searchParams }) {
           <p>{p.label} · Rs. {p.amount}</p>
           <p className="muted">{p.citizen?.name}, {p.citizen?.email}, {p.reference}</p>
           <ApiForm url={`/api/payments/${p._id}`} method="PATCH">
-            <button name="status" value="paid">Mark received</button>
+            <button name="status" value="paid" data-confirm="Mark this payment as received?">Mark received</button>
           </ApiForm>
         </div>
       ))}
@@ -247,7 +247,7 @@ export default async function Admin({ searchParams }) {
               </ApiForm>
               <ApiForm url="/api/dues" method="PATCH">
                 <input type="hidden" name="id" value={String(d._id)} />
-                <button name="status" value="cancelled">Cancel due</button>
+                <button name="status" value="cancelled" data-confirm="Cancel this due?">Cancel due</button>
               </ApiForm>
             </>
           )}

@@ -73,9 +73,13 @@ A citizen can rate an approved or rejected application once, from 1 to 5, on the
 
 Application fees and dues can be paid online (simulated) or at the counter, where the administrator marks them received. No money moves. Transactions need Atlas or a local replica set.
 
+## Confirmations and loading
+
+The app asks for confirmation before approving, rejecting, withdrawing, retiring, cancelling a due and marking a payment received. Every page shows that the data is for demonstration.
+
 ## Not built yet
 
-Tax, business, multi-question surveys, wider analytics, course documentation.
+Tax assessment, a separate business module, multi-question surveys, course documentation.
 
 ## Public pages, polls and map
 

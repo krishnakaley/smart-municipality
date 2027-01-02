@@ -37,6 +37,7 @@ export default async function RootLayout({ children }) {
             ]} />
           </div>
         </header>
+        <p className="border-b border-line p-2 text-center text-sm">Demonstration system: staff accounts, services, fees and records are sample data.</p>
         <main id="content" className="mx-auto w-full max-w-4xl flex-1 space-y-5 px-4 py-8">{children}</main>
         <footer className="border-t border-line p-4 text-center text-sm">Academic prototype. It does not issue official documents.</footer>
       </body>

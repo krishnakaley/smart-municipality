@@ -12,6 +12,11 @@ import History from '../components/History';
 import { Pager, QueueFilters } from '../components/Queue';
 
 const label = (s) => s.replaceAll('_', ' ');
+const CONFIRM = {
+  approved: 'Approve this application?',
+  rejected: 'Reject this application?',
+  withdrawn: 'Withdraw this application?',
+};
 
 export default async function Dashboard({ searchParams }) {
   const user = await currentUser();
@@ -95,7 +100,7 @@ export default async function Dashboard({ searchParams }) {
               <ApiForm url={`/api/applications/${a._id}`} method="PATCH">
                 <input name="remarks" maxLength={500} placeholder="Remarks" aria-label="Remarks" />
                 <div className="flex flex-wrap gap-2">
-                  {actions.map((to) => <button key={to} name="to" value={to}>Mark {label(to)}</button>)}
+                  {actions.map((to) => <button key={to} name="to" value={to} data-confirm={CONFIRM[to]}>Mark {label(to)}</button>)}
                 </div>
               </ApiForm>
             )}
