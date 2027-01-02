@@ -1,7 +1,8 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { currentUser } from '@/lib/auth';
-import { day } from '@/lib/dates';
+import { withLabels } from '@/lib/collections';
+import { dateTime, day } from '@/lib/dates';
 import { Application, Due, Payment } from '@/lib/models';
 import { MOCK_LABEL, NO_FEE_STATUSES } from '@/lib/payments';
 import Badge from '../components/Badge';
@@ -15,7 +16,7 @@ export default async function Payments() {
     Due.find({ citizen: user._id }).sort({ dueDate: 1 }).lean(),
     Application.find({ citizen: user._id, fee: { $gt: 0 }, feePaidAt: null, status: { $nin: NO_FEE_STATUSES } }, 'service trackingNo fee')
       .populate('service', 'name').sort({ createdAt: 1 }).lean(),
-    Payment.find({ citizen: user._id }, 'item status reference').lean(),
+    Payment.find({ citizen: user._id }).sort({ createdAt: -1 }).lean(),
   ]);
   const byItem = new Map(payments.map((p) => [String(p.item), p]));
   const paymentFor = (id) => byItem.get(String(id));
@@ -27,6 +28,7 @@ export default async function Payments() {
       note: `${d.type.replaceAll('_', ' ')}, ${d.period}, due ${day(d.dueDate)}`,
     })),
   ];
+  const history = await withLabels(payments.filter((p) => p.status === 'paid'));
   const past = dues.filter((d) => d.status !== 'unpaid').reverse();
 
   return (
@@ -75,6 +77,19 @@ export default async function Payments() {
           <div className="text-right">
             <p className="font-semibold">Rs. {d.amount}</p>
             <Badge status={d.status} />
+          </div>
+        </article>
+      ))}
+      {history.length > 0 && <h2 className="pt-3">Payment history</h2>}
+      {history.map((p) => (
+        <article key={String(p._id)} className="card flex flex-wrap justify-between gap-2">
+          <div>
+            <h3 className="font-semibold">{p.label}</h3>
+            <Link href={`/payments/${p._id}`} className="link">Receipt {p.reference}</Link>
+          </div>
+          <div className="text-right">
+            <p className="font-semibold">Rs. {p.amount}</p>
+            <p className="muted">{dateTime(p.paidAt)}</p>
           </div>
         </article>
       ))}

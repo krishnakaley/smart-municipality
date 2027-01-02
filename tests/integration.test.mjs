@@ -380,6 +380,14 @@ test('running application', { skip: !base || !uri }, async (t) => {
     const waiting = await Payment.findOne({ item: switched._id });
     assert.equal((await json(mine, `/api/payments/${waiting._id}`, 'PATCH', { method: 'online' })).status, 200);
     assert.equal((await Payment.findById(waiting._id)).method, 'online');
+
+    const paid = await Payment.findOne({ item: online._id });
+    const page = async (who, path) => (await who.get(path)).text();
+    assert.match(await page(mine, `/payments/${paid._id}`), new RegExp(paid.reference));
+    assert.match(await page(admin, `/payments/${paid._id}`), new RegExp(paid.reference));
+    assert.doesNotMatch(await page(stranger, `/payments/${paid._id}`), new RegExp(paid.reference));
+    assert.match(await page(mine, '/payments'), /Payment history/);
+    assert.match(await page(admin, '/admin'), new RegExp(paid.reference));
   });
 
   await t.test('only the owner rates a decided application, and only once', async () => {

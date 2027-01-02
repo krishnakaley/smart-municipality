@@ -1,8 +1,9 @@
 import { redirect } from 'next/navigation';
 import { currentUser } from '@/lib/auth';
-import { Application, Complaint, Due, Payment } from '@/lib/models';
+import { collections } from '@/lib/collections';
+import { Application, Complaint } from '@/lib/models';
 import { MOCK_LABEL } from '@/lib/payments';
-import { OVERDUE_DAYS, summarize, summarizeApplications, summarizeCollections } from '@/lib/reports';
+import { OVERDUE_DAYS, summarize, summarizeApplications } from '@/lib/reports';
 
 const label = (s) => s.replaceAll('_', ' ');
 const PERIODS = { 30: 'Last 30 days', 90: 'Last 90 days', all: 'All time' };
@@ -25,13 +26,6 @@ function Breakdown({ title, rows, name }) {
       ))}
     </section>
   );
-}
-
-// Only ever called for the administrator
-async function collections(since) {
-  const payments = await Payment.find({ status: 'paid', ...(since && { paidAt: { $gte: since } }) }).select('itemType item amount status').lean();
-  const dues = await Due.find({ _id: { $in: payments.filter((p) => p.itemType === 'due').map((p) => p.item) } }).select('type').lean();
-  return summarizeCollections(payments, new Map(dues.map((d) => [String(d._id), d.type])));
 }
 
 export default async function Reports({ searchParams }) {

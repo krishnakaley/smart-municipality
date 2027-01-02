@@ -73,6 +73,10 @@ A citizen can rate an approved or rejected application once, from 1 to 5, on the
 
 Application fees and dues can be paid online (simulated) or at the counter, where the administrator marks them received. No money moves. Transactions need Atlas or a local replica set.
 
+## Receipts and collections
+
+Citizens see their paid items under Payment history on `/payments`, each with a receipt at `/payments/[id]`. Only the owner and the administrator can open a receipt. `/admin` lists the latest 50 collected payments and totals by type.
+
 ## Confirmations and loading
 
 The app asks for confirmation before approving, rejecting, withdrawing, retiring, cancelling a due and marking a payment received. Every page shows that the data is for demonstration.
