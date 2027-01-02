@@ -6,6 +6,8 @@ import { day } from '@/lib/dates';
 import { listDepartments } from '@/lib/departments';
 import { DUE_TYPES } from '@/lib/dues';
 import { Due, Notice, Payment, Service, User } from '@/lib/models';
+import { collections, withLabels } from '@/lib/collections';
+import { dateTime } from '@/lib/dates';
 import { payable } from '@/lib/payments';
 import { ITEM_MODELS } from '@/lib/settle';
 import { MAX_WARD } from '@/lib/profile';
@@ -84,13 +86,15 @@ export default async function Admin({ searchParams }) {
       .populate('citizen', 'name email').sort({ createdAt: -1 }).limit(50).lean();
   };
   // Independent queries run together
-  const [departments, notices, services, staff, dues, waiting] = await Promise.all([
+  const [departments, notices, services, staff, dues, waiting, money, received] = await Promise.all([
     listDepartments(),
     Notice.find().sort({ createdAt: -1 }).limit(30).lean(),
     Service.find().sort({ name: 1 }).lean(),
     User.find({ role: { $in: STAFF_ROLES } }).sort({ department: 1 }).lean(),
     findDues(),
     waitingAtCounter(),
+    collections(null),
+    Payment.find({ status: 'paid' }).populate('citizen', 'name email').sort({ paidAt: -1 }).limit(50).lean().then(withLabels),
   ]);
   const active = departments.filter((d) => d.active).map((d) => d.name);
   const routedTo = (category) => departments.find((d) => d.categories.includes(category))?.name;
@@ -99,7 +103,7 @@ export default async function Admin({ searchParams }) {
     <>
       <h1>Administration</h1>
       <nav aria-label="Admin sections" className="flex flex-wrap gap-2">
-        {[['#notices', 'Notices'], ['#departments', 'Departments'], ['#services', 'Services'], ['#staff', 'Staff'], ['#dues', 'Dues'], ['#counter', 'Counter payments'], ['/reports', 'Complaint report'], ['/audit', 'Audit log']]
+        {[['#notices', 'Notices'], ['#departments', 'Departments'], ['#services', 'Services'], ['#staff', 'Staff'], ['#dues', 'Dues'], ['#counter', 'Counter payments'], ['#collections', 'Collections'], ['/reports', 'Reports'], ['/audit', 'Audit log']]
           .map(([href, text]) => <a key={href} href={href} className="btn-quiet text-sm">{text}</a>)}
       </nav>
 
@@ -135,7 +139,7 @@ export default async function Admin({ searchParams }) {
           </ApiForm>
           <ApiForm url="/api/admin/departments" method="PATCH">
             <input type="hidden" name="id" value={String(d._id)} />
-            <button name="active" value={String(!d.active)}>{d.active ? 'Retire' : 'Restore'}</button>
+            <button name="active" value={String(!d.active)} data-confirm={d.active ? `Retire the ${d.name} department?` : undefined}>{d.active ? 'Retire' : 'Restore'}</button>
           </ApiForm>
         </details>
       ))}
@@ -178,7 +182,7 @@ export default async function Admin({ searchParams }) {
           </ApiForm>
           <ApiForm url="/api/admin/services" method="PATCH">
             <input type="hidden" name="id" value={String(s._id)} />
-            <button name="active" value={String(s.active === false)}>{s.active === false ? 'Restore' : 'Retire'}</button>
+            <button name="active" value={String(s.active === false)} data-confirm={s.active === false ? undefined : `Retire the service "${s.name}"?`}>{s.active === false ? 'Restore' : 'Retire'}</button>
           </ApiForm>
         </details>
       ))}
@@ -218,7 +222,7 @@ export default async function Admin({ searchParams }) {
           <p>{p.label} · Rs. {p.amount}</p>
           <p className="muted">{p.citizen?.name}, {p.citizen?.email}, {p.reference}</p>
           <ApiForm url={`/api/payments/${p._id}`} method="PATCH">
-            <button name="status" value="paid">Mark received</button>
+            <button name="status" value="paid" data-confirm="Mark this payment as received?">Mark received</button>
           </ApiForm>
         </div>
       ))}
@@ -247,11 +251,34 @@ export default async function Admin({ searchParams }) {
               </ApiForm>
               <ApiForm url="/api/dues" method="PATCH">
                 <input type="hidden" name="id" value={String(d._id)} />
-                <button name="status" value="cancelled">Cancel due</button>
+                <button name="status" value="cancelled" data-confirm="Cancel this due?">Cancel due</button>
               </ApiForm>
             </>
           )}
         </details>
+      ))}
+
+      <h2 id="collections" className="pt-4">Collections</h2>
+      <p className="muted">Mock payments: no money is transferred. Totals cover all time.</p>
+      <div className="card space-y-1">
+        <p className="font-semibold">Total: Rs. {money.total}</p>
+        {money.types.map((t) => (
+          <p key={t.type} className="flex justify-between gap-2"><span className="capitalize">{t.type.replaceAll('_', ' ')}</span><span>Rs. {t.amount}</span></p>
+        ))}
+      </div>
+      {!received.length && <p className="empty">No payments have been collected yet.</p>}
+      {received.length === 50 && <p className="muted">Showing the latest 50.</p>}
+      {received.map((p) => (
+        <article key={String(p._id)} className="card flex flex-wrap justify-between gap-2">
+          <div>
+            <a className="link" href={`/payments/${p._id}`}>{p.reference}</a>
+            <p className="muted">{p.citizen?.name}, {p.label}</p>
+          </div>
+          <div className="text-right">
+            <p className="font-semibold">Rs. {p.amount}</p>
+            <p className="muted">{p.method}, {dateTime(p.paidAt)}</p>
+          </div>
+        </article>
       ))}
     </>
   );

@@ -49,9 +49,9 @@ A citizen can report 10 complaints a day.
 
 Citizens set their ward at `/profile`. A notice with a ward number also notifies the citizens of that ward. Editing a notice does not notify again.
 
-## Complaint report
+## Reports
 
-`/reports` is for the administrator (all departments) and department heads (their own). For sample data, run `npm run seed` then `npm run seed:demo`. It adds nothing if any complaint already exists.
+`/reports` covers complaints and applications, for the administrator (all departments) and department heads (their own). Only the administrator sees mock collection totals. For sample data, run `npm run seed` then `npm run seed:demo`. It adds nothing if any complaint already exists.
 
 ## Notifications and audit log
 
@@ -69,11 +69,21 @@ Status changes appear under `/notifications` (in the app only, no email or SMS).
 
 ## Mock payments
 
+A citizen can rate an approved or rejected application once, from 1 to 5, on the dashboard.
+
 Application fees and dues can be paid online (simulated) or at the counter, where the administrator marks them received. No money moves. Transactions need Atlas or a local replica set.
+
+## Receipts and collections
+
+Citizens see their paid items under Payment history on `/payments`, each with a receipt at `/payments/[id]`. Only the owner and the administrator can open a receipt. `/admin` lists the latest 50 collected payments and totals by type.
+
+## Confirmations and loading
+
+The app asks for confirmation before approving, rejecting, withdrawing, retiring, cancelling a due and marking a payment received. Every page shows that the data is for demonstration.
 
 ## Not built yet
 
-Tax, business, multi-question surveys, wider analytics, course documentation.
+Tax assessment, a separate business module, multi-question surveys, course documentation.
 
 ## Public pages, polls and map
 

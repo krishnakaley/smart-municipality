@@ -380,6 +380,53 @@ test('running application', { skip: !base || !uri }, async (t) => {
     const waiting = await Payment.findOne({ item: switched._id });
     assert.equal((await json(mine, `/api/payments/${waiting._id}`, 'PATCH', { method: 'online' })).status, 200);
     assert.equal((await Payment.findById(waiting._id)).method, 'online');
+
+    const paid = await Payment.findOne({ item: online._id });
+    const page = async (who, path) => (await who.get(path)).text();
+    assert.match(await page(mine, `/payments/${paid._id}`), new RegExp(paid.reference));
+    assert.match(await page(admin, `/payments/${paid._id}`), new RegExp(paid.reference));
+    assert.doesNotMatch(await page(stranger, `/payments/${paid._id}`), new RegExp(paid.reference));
+    assert.match(await page(mine, '/payments'), /Payment history/);
+    assert.match(await page(admin, '/admin'), new RegExp(paid.reference));
+  });
+
+  await t.test('only the owner rates a decided application, and only once', async () => {
+    await LoginAttempt.deleteMany({});
+    const rater = await person('rater@test.local', 'citizen');
+    await person('nosy@test.local', 'citizen');
+    const application = await Application.create({
+      trackingNo: 'RATE-1', citizen: rater._id, service: service._id, department: 'Registration', details: 'd', status: 'recommended',
+    });
+    const owner = await login('rater@test.local', password);
+    const nosy = await login('nosy@test.local', password);
+    const rate = (who, rating) => who.get(`/api/applications/${application._id}`, {
+      method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ rating }),
+    }).then((r) => r.status);
+
+    assert.equal(await rate(owner, '5'), 403); // not decided yet
+    await Application.updateOne({ _id: application._id }, { status: 'approved' });
+    assert.equal(await rate(nosy, '1'), 404);
+    assert.equal(await rate(owner, '9'), 400);
+    const both = await Promise.all([rate(owner, '4'), rate(owner, '4')]);
+    assert.equal(both.filter((status) => status === 200).length, 1);
+    assert.equal(await rate(owner, '1'), 403);
+    assert.equal((await Application.findById(application._id)).rating, 4);
+  });
+
+  await t.test('a head reports on their own department, without collections', async () => {
+    await LoginAttempt.deleteMany({});
+    await Application.deleteMany({});
+    await Application.collection.insertMany(['Registration', 'OtherDept'].map((department, i) => ({
+      trackingNo: `REP-${i}`, citizen: citizen._id, service: new mongoose.Types.ObjectId(),
+      department, status: 'approved', createdAt: new Date(),
+    })));
+    const report = async (email) => (await (await login(email, password)).get('/reports')).text();
+    const head = await report('head@test.local');
+    assert.match(head, /Applications/);
+    assert.doesNotMatch(head, /OtherDept|Collections/);
+    const admin = await report('admin@test.local');
+    assert.match(admin, /OtherDept/);
+    assert.match(admin, /Collections/);
   });
 
   await t.test('pages carry security headers and a matching nonce', async () => {

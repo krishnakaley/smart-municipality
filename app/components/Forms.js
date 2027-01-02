@@ -11,6 +11,9 @@ export function ApiForm({ url, method = 'POST', children, className = 'space-y-2
 
   async function submit(event) {
     event.preventDefault();
+    // Buttons that are hard to undo carry the question to ask first
+    const question = event.nativeEvent.submitter?.dataset.confirm;
+    if (question && !window.confirm(question)) return;
     const form = event.currentTarget;
     const data = new FormData(form, event.nativeEvent.submitter);
     setBusy(true);

@@ -4,7 +4,7 @@ import { currentUser } from '@/lib/auth';
 import { MAX_FILES, UPLOAD_STATUSES } from '@/lib/files';
 import { Application, Service } from '@/lib/models';
 import { NO_FEE_STATUSES } from '@/lib/payments';
-import { nextStatuses, scope } from '@/lib/workflow';
+import { canRate, nextStatuses, scope } from '@/lib/workflow';
 import { APPLICATION_STATUSES, PAGE_SIZE, parseQueue } from '@/lib/queue';
 import { ApiForm } from '../components/Forms';
 import Badge from '../components/Badge';
@@ -12,6 +12,11 @@ import History from '../components/History';
 import { Pager, QueueFilters } from '../components/Queue';
 
 const label = (s) => s.replaceAll('_', ' ');
+const CONFIRM = {
+  approved: 'Approve this application?',
+  rejected: 'Reject this application?',
+  withdrawn: 'Withdraw this application?',
+};
 
 export default async function Dashboard({ searchParams }) {
   const user = await currentUser();
@@ -79,11 +84,23 @@ export default async function Dashboard({ searchParams }) {
               </ApiForm>
             )}
             <History items={a.history} />
+            {a.rating && <p className="muted">Service rated {a.rating}/5</p>}
+            {canRate(a, user) && (
+              <ApiForm url={`/api/applications/${a._id}`} method="PATCH">
+                <label className="field">Rate this service
+                  <select name="rating" required defaultValue="">
+                    <option value="" disabled>Choose a rating</option>
+                    {[5, 4, 3, 2, 1].map((n) => <option key={n} value={n}>{n} out of 5</option>)}
+                  </select>
+                </label>
+                <button>Send rating</button>
+              </ApiForm>
+            )}
             {actions.length > 0 && (
               <ApiForm url={`/api/applications/${a._id}`} method="PATCH">
                 <input name="remarks" maxLength={500} placeholder="Remarks" aria-label="Remarks" />
                 <div className="flex flex-wrap gap-2">
-                  {actions.map((to) => <button key={to} name="to" value={to}>Mark {label(to)}</button>)}
+                  {actions.map((to) => <button key={to} name="to" value={to} data-confirm={CONFIRM[to]}>Mark {label(to)}</button>)}
                 </div>
               </ApiForm>
             )}
